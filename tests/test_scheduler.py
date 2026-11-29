@@ -150,6 +150,20 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(items[0]['symbol'], 'TSLA')
         self.assertEqual(items[0]['strategy'], 'AI-Auto')
 
+    def test_debug_scheduler_endpoint_reports_due_count_without_exposing_users(self):
+        """Verify /debug/scheduler returns backend, timezone, and schedule count cleanly."""
+        store.upsert_schedule('U_HIDDEN_ID', alert_time='09:00', is_active=True)
+
+        client = app.test_client()
+        resp = client.get('/debug/scheduler?time=09:00')
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertEqual(data['status'], 'ok')
+        self.assertEqual(data['target_time'], '09:00')
+        self.assertEqual(data['active_schedules_due'], 1)
+        self.assertNotIn('U_HIDDEN_ID', str(data))
+
 
 if __name__ == '__main__':
     unittest.main()

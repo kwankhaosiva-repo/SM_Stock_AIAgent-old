@@ -74,6 +74,38 @@ def debug_config():
     }, 200
 
 
+@app.route("/debug/scheduler", methods=['GET'])
+def debug_scheduler():
+    """Report current scheduler timezone, backend, and count of schedules due this hour.
+    Never exposes user IDs or secrets."""
+    import datetime
+    import pytz
+    import store
+
+    tz = pytz.timezone(getattr(Config, 'SCHEDULER_TIMEZONE', 'Asia/Bangkok'))
+    now = datetime.datetime.now(tz)
+    current_hour = now.strftime('%H:00')
+    target_time = request.args.get('time') or current_hour
+
+    try:
+        due = store.list_active_schedules(target_time)
+        due_count = len(due)
+        query_error = None
+    except Exception as exc:
+        due_count = -1
+        query_error = str(exc)
+
+    return jsonify({
+        'status': 'ok',
+        'data_backend': store.backend_name(),
+        'timezone': str(tz),
+        'server_time': now.strftime('%Y-%m-%d %H:%M:%S'),
+        'target_time': target_time,
+        'active_schedules_due': due_count,
+        'query_error': query_error,
+    }), 200
+
+
 @app.route("/cron/trigger", methods=['GET', 'POST'])
 def cron_trigger():
     """Endpoint for Google Cloud Scheduler or HTTP cron to trigger hourly checks.
