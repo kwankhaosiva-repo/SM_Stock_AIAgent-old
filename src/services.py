@@ -2,15 +2,16 @@
 
 import time
 
+from analysis.news_analysis import analyze_news
+from data.market_snapshot_service import MarketSnapshotService
 from reporting.line_report_renderer import LineReportRenderer
-from workflows import ReportWorkflow
 
 
 def process_stock_list(stocks, callback_func=None, user_id=None, user_settings=None):
-    """Generate reports through the auditable workflow while retaining old callers.
-    `user_id` is the store user key (LINE user id or 'web:<uuid>')."""
+    """Generate Market Brief reports (LLM-synthesized news, financials, stats)
+    for LINE Report menu and scheduled jobs."""
     bubbles = []
-    workflow = ReportWorkflow()
+    snapshot_service = MarketSnapshotService()
     settings = user_settings or {}
 
     for index, item in enumerate(stocks):
@@ -22,12 +23,18 @@ def process_stock_list(stocks, callback_func=None, user_id=None, user_settings=N
             'report_format': getattr(item, 'report_format', None) or settings.get('report_format', 'Short'),
         }
         try:
-            report = workflow.run(symbol, profile, user_key=str(user_id) if user_id else None)
+            snapshot, _ = snapshot_service.get_or_collect(symbol)
+            brief = analyze_news(snapshot, profile=profile)
+            brief.setdefault('symbol', snapshot.symbol)
+            brief.setdefault('signal', brief.get('impact') or 'Neutral')
+            brief.setdefault('metrics', {'price': snapshot.price})
+            brief.setdefault('reason_categories', brief.get('reasons') or {})
+
             # Render Market Brief (Executive Summary) with news, status, advice & copy button
-            bubble = LineReportRenderer.render_market_brief_card(symbol, report)
+            bubble = LineReportRenderer.render_market_brief_card(snapshot.symbol, brief)
             bubbles.append(bubble)
             if callback_func:
-                callback_func(bubble, report)
+                callback_func(bubble, brief)
         except Exception as exc:
             print(f'[SERVICE] Failed to process {symbol}: {exc}')
             fallback_report = {
