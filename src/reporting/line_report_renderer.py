@@ -100,7 +100,8 @@ class LineReportRenderer:
     def render_stock_card(cls, report: Dict[str, Any], chart_url: Optional[str] = None) -> Dict[str, Any]:
         """Create a stock report card with 30-day chart, 3 reasons, risks, watch items, and postback buttons."""
         symbol = str(report.get('symbol', 'UNKNOWN')).upper()
-        outlook = report.get('signal') or report.get('advice', {}).get('outlook') or 'Neutral'
+        advice = report.get('advice') if isinstance(report.get('advice'), dict) else {}
+        outlook = report.get('signal') or advice.get('outlook') or 'Neutral'
         if outlook not in cls.OUTLOOK_CONFIG:
             outlook = 'Neutral'
 
@@ -1193,7 +1194,8 @@ class LineReportRenderer:
         for r in collected_reports[:3]:
             sym = str(r.get('symbol', '')).upper()
             price = r.get('metrics', {}).get('price', '-')
-            outlook = r.get('signal') or r.get('advice', {}).get('outlook') or 'Neutral'
+            advice = r.get('advice') if isinstance(r.get('advice'), dict) else {}
+            outlook = r.get('signal') or r.get('impact') or advice.get('outlook') or 'Neutral'
             lines.append(f"• {sym} @ {price} — {outlook}")
             rcats = r.get('reason_categories') or {}
             bucket = next((b for b in ('news', 'financials', 'stats') if rcats.get(b)), None)

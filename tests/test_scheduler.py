@@ -164,6 +164,54 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(data['active_schedules_due'], 1)
         self.assertNotIn('U_HIDDEN_ID', str(data))
 
+    @patch('tasks.worker.LineBotApi')
+    @patch('tasks.worker.process_stock_list')
+    def test_multi_stock_list_advice_from_analyze_news_does_not_crash_worker(
+        self, mock_process_stocks, mock_line_api
+    ):
+        """Regression test: analyze_news returns advice as a list, not a dict.
+        Multi-stock digest generation must not crash with AttributeError."""
+        def fake_process(items, callback_func=None, user_id=None, user_settings=None):
+            b1 = {'type': 'bubble', 'body': {'type': 'box', 'layout': 'vertical', 'contents': []}}
+            b2 = {'type': 'bubble', 'body': {'type': 'box', 'layout': 'vertical', 'contents': []}}
+            r1 = {
+                'symbol': 'GOOG',
+                'signal': 'Negative',
+                'impact': 'Negative',
+                'metrics': {'price': 272.44},
+                'advice': ['รอสังเกตแนวรับ'],
+                'reason_categories': {'news': ['ข่าวกดดันราคา']},
+            }
+            r2 = {
+                'symbol': 'SPCX',
+                'signal': 'Positive',
+                'impact': 'Positive',
+                'metrics': {'price': 133.59},
+                'advice': ['ทยอยสะสม'],
+                'reason_categories': {'stats': ['RSI อยู่ในโซนปกติ']},
+            }
+            if callback_func:
+                callback_func(b1, r1)
+                callback_func(b2, r2)
+            return [b1, b2]
+
+        mock_process_stocks.side_effect = fake_process
+        mock_api_instance = mock_line_api.return_value
+
+        payload = {
+            'user_id': 'U_MULTI_STOCK',
+            'line_user_id': 'U_MULTI_STOCK',
+            'request_id': 'req-multi-list-advice-1',
+            'items': [{'symbol': 'GOOG'}, {'symbol': 'SPCX'}],
+            'user_settings': {},
+        }
+
+        process_report_job(payload)
+
+        self.assertEqual(mock_api_instance.push_message.call_count, 1)
+        delivery = store.get_delivery('req-multi-list-advice-1')
+        self.assertEqual(delivery['status'], 'sent')
+
 
 if __name__ == '__main__':
     unittest.main()

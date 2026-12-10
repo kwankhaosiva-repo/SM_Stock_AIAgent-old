@@ -18,6 +18,18 @@ def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _extract_outlook(report: Dict[str, Any]) -> str:
+    """Safely extract outlook/signal from either ReportWorkflow (dict advice) or analyze_news (list advice)."""
+    if report.get('signal'):
+        return str(report['signal'])
+    if report.get('impact'):
+        return str(report['impact'])
+    advice = report.get('advice')
+    if isinstance(advice, dict) and advice.get('outlook'):
+        return str(advice['outlook'])
+    return 'Neutral'
+
+
 def process_report_job(payload: Dict[str, Any]):
     """RQ entry point. Safe to call from an RQ worker or local development queue."""
     user_id = payload['user_id']
@@ -54,7 +66,7 @@ def process_report_job(payload: Dict[str, Any]):
         # Rule 8: Create a daily digest card first if multiple stocks
         if len(bubbles) > 1:
             attention_count = sum(
-                1 for r in collected_reports if (r.get('signal') == 'Cautious' or r.get('advice', {}).get('outlook') == 'Cautious')
+                1 for r in collected_reports if _extract_outlook(r) in ('Cautious', 'Negative')
             )
             top_stocks = []
             for r in collected_reports[:3]:
@@ -69,7 +81,7 @@ def process_report_job(payload: Dict[str, Any]):
                 top_stocks.append({
                     'symbol': r.get('symbol'),
                     'price': f"{r.get('metrics', {}).get('price', 0):,.2f}",
-                    'outlook': r.get('signal') or r.get('advice', {}).get('outlook') or 'Neutral',
+                    'outlook': _extract_outlook(r),
                     'reason': (rcats.get(bucket) or [''])[0] if bucket else '',
                     'reason_bucket': bucket,
                 })
