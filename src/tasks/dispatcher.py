@@ -37,6 +37,8 @@ def process_schedule(schedule: dict, sync: bool = False):
         'investment_goal': user.get('investment_goal'),
         'risk_appetite': user.get('risk_appetite'),
         'report_format': user.get('report_format'),
+        'portfolio_budget': user.get('portfolio_budget', 0),
+        'risk_per_trade_pct': user.get('risk_per_trade_pct'),
     }
     enqueue_report(user_key, user.get('line_user_id') or user_key, payload_items, settings, sync=sync)
 

@@ -30,6 +30,8 @@ _DEFAULT_PROFILE = {
     'core_strategy': 'AI-Auto',
     'risk_appetite': 'Medium',
     'report_format': 'Short',
+    'portfolio_budget': 0,
+    'risk_per_trade_pct': 1.5,
 }
 
 

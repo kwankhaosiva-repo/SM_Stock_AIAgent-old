@@ -572,21 +572,66 @@ class LineReportRenderer:
         if not advice_rows:
             advice_rows = [{"type": "text", "text": "ติดตามข่าวสารก่อนตัดสินใจ", "size": "xs", "color": "#4B5563"}]
 
+        # Header context: asset class + horizon (e.g. "หุ้น · ลงทุนระยะยาว")
+        asset_label = str(brief.get('asset_label') or 'หุ้น')
+        horizon_label = str(brief.get('horizon_label') or 'ภาพรวมรายวัน')
+        header_sub = f"{asset_label} · {horizon_label}"
+
+        # Deterministic risk plan block (Entry / Stop-Loss / Target / R:R / Sizing)
+        risk_plan = brief.get('risk_plan') or {}
+        risk_rows: List[Dict[str, Any]] = []
+        if risk_plan.get('available'):
+            e_disp = risk_plan.get('entry_display') or f"{risk_plan['entry']:,.2f}"
+            sl_disp = risk_plan.get('stop_loss_display') or f"{risk_plan['stop_loss']:,.2f}"
+            tp_disp = risk_plan.get('take_profit_display') or f"{risk_plan['take_profit']:,.2f}"
+            risk_rows.append({
+                "type": "box",
+                "layout": "horizontal",
+                "contents": [
+                    {"type": "text", "text": f"เข้า {e_disp}", "size": "xxs", "color": "#0F172A", "weight": "bold", "flex": 1},
+                    {"type": "text", "text": f"ตัดขาดทุน {sl_disp}", "size": "xxs", "color": "#B91C1C", "align": "center", "flex": 1},
+                    {"type": "text", "text": f"เป้า {tp_disp}", "size": "xxs", "color": "#15803D", "align": "end", "flex": 1},
+                ],
+            })
+            rr_line = f"R:R 1:{risk_plan['rr_ratio']:.2f} · เสี่ยง {risk_plan['risk_pct']:.1f}%/ไม้"
+            units_disp = risk_plan.get('max_units_display')
+            if units_disp is None and risk_plan.get('max_units') is not None:
+                units_disp = f"{risk_plan['max_units']:,}"
+            if units_disp is not None:
+                rr_line += f" · สูงสุด {units_disp} หน่วย"
+            else:
+                rr_line += " · ตั้งงบใน Settings เพื่อคำนวณไม้"
+            risk_rows.append({
+                "type": "text",
+                "text": rr_line,
+                "size": "xxs",
+                "color": "#475569",
+                "wrap": True,
+                "margin": "xs",
+            })
+
         # Prepare clipboard text (<= 950 characters for LINE clipboardText limit)
         clip_lines = [
-            f"สรุปหุ้น {sym} (สถานะ: {impact_cfg['label']})",
+            f"{sym} ({header_sub} | สถานะ: {impact_cfg['label']})",
             summary_text,
         ]
         if flash:
             clip_lines.append("\nข่าวเด่น:")
-            clip_lines.extend(f"• {f}" for f in flash[:2])
+            clip_lines.extend(f"- {f}" for f in flash[:2])
         if advice_clean_list:
-            clip_lines.append("\nคำแนะนำ:")
-            clip_lines.extend(f"• {a}" for a in advice_clean_list[:3])
+            clip_lines.append("\nแนวทาง:")
+            clip_lines.extend(f"- {a}" for a in advice_clean_list[:3])
+        if risk_plan.get('available'):
+            e_disp = risk_plan.get('entry_display') or f"{risk_plan['entry']:,.2f}"
+            sl_disp = risk_plan.get('stop_loss_display') or f"{risk_plan['stop_loss']:,.2f}"
+            tp_disp = risk_plan.get('take_profit_display') or f"{risk_plan['take_profit']:,.2f}"
+            clip_lines.append(
+                f"\nแผนความเสี่ยง: เข้า {e_disp} / ตัดขาดทุน {sl_disp} / เป้า {tp_disp} (R:R 1:{risk_plan['rr_ratio']:.2f})"
+            )
         clipboard_text = "\n".join(clip_lines)[:950]
 
         body_contents = [
-            # Header: symbol + impact badge
+            # Header: symbol + asset/horizon + impact badge
             {
                 "type": "box",
                 "layout": "horizontal",
@@ -595,8 +640,8 @@ class LineReportRenderer:
                         "type": "box",
                         "layout": "vertical",
                         "contents": [
-                            {"type": "text", "text": "Market Brief", "size": "xxs", "color": "#6B7280"},
-                            {"type": "text", "text": sym, "weight": "bold", "size": "xl", "color": "#111827"},
+                            {"type": "text", "text": header_sub, "size": "xxs", "color": "#64748B"},
+                            {"type": "text", "text": sym, "weight": "bold", "size": "xl", "color": "#0F172A"},
                         ],
                         "flex": 1,
                     },
@@ -606,7 +651,7 @@ class LineReportRenderer:
                         "contents": [
                             {
                                 "type": "text",
-                                "text": f"● {impact_cfg['label']}",
+                                "text": impact_cfg['label'],
                                 "size": "xxs",
                                 "weight": "bold",
                                 "color": cfg['color'],
@@ -614,7 +659,7 @@ class LineReportRenderer:
                             }
                         ],
                         "backgroundColor": cfg['bg'],
-                        "cornerRadius": "md",
+                        "cornerRadius": "sm",
                         "paddingAll": "6px",
                         "flex": 0,
                     },
@@ -653,13 +698,33 @@ class LineReportRenderer:
                     {"type": "box", "layout": "vertical", "margin": "xs", "spacing": "xs", "contents": reason_rows},
                 ]),
             },
-            # Disclaimer + provider
+            # Risk management block (deterministic)
+            *(
+                [
+                    {"type": "separator", "margin": "md"},
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "margin": "sm",
+                        "backgroundColor": "#F8FAFC",
+                        "cornerRadius": "sm",
+                        "paddingAll": "8px",
+                        "contents": risk_rows,
+                    },
+                ]
+                if risk_rows
+                else []
+            ),
+            # Disclaimer (disclose fallback mode honestly; omit generic AI branding)
             {"type": "separator", "margin": "md"},
             {
                 "type": "text",
-                "text": f"{brief.get('disclaimer', 'ข้อมูลเพื่อประกอบการพิจารณา ไม่ใช่คำแนะนำการลงทุน')} ({provider_label})",
+                "text": (
+                    f"{brief.get('disclaimer') or 'ข้อมูลเพื่อการศึกษาและประกอบการพิจารณา ไม่ใช่คำแนะนำการลงทุน'}"
+                    + (f" ({provider_label})" if provider == 'fallback' else '')
+                ),
                 "size": "xxs",
-                "color": "#9CA3AF",
+                "color": "#94A3B8",
                 "wrap": True,
                 "align": "center",
                 "margin": "sm",
@@ -680,24 +745,26 @@ class LineReportRenderer:
                             "type": "button",
                             "style": "secondary",
                             "height": "sm",
-                            "action": {"type": "postback", "label": "📊 Financials", "data": f"action=financials&symbol={sym}"},
+                            "color": "#F1F5F9",
+                            "action": {"type": "postback", "label": "งบ & ตัวชี้วัด", "data": f"action=financials&symbol={sym}"},
                         },
                         {
                             "type": "button",
                             "style": "secondary",
                             "height": "sm",
-                            "action": {"type": "postback", "label": "📰 ข่าวต้นฉบับ", "data": f"action=news&symbol={sym}"},
+                            "color": "#F1F5F9",
+                            "action": {"type": "postback", "label": "ข่าวต้นฉบับ", "data": f"action=news&symbol={sym}"},
                         },
                     ],
                 },
                 {
                     "type": "button",
                     "style": "primary",
-                    "color": "#1F2937",
+                    "color": "#0F172A",
                     "height": "sm",
                     "action": {
                         "type": "clipboard",
-                        "label": "📋 คัดลอกสรุป",
+                        "label": "คัดลอกสรุป",
                         "clipboardText": clipboard_text,
                     },
                 },

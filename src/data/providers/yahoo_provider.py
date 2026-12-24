@@ -40,7 +40,10 @@ class YahooMarketDataProvider(MarketDataProvider):
         except Exception as exc:
             print(f"[YahooProvider] Error fetching history for {clean_symbol}: {exc}")
 
+        fundamentals: Dict[str, Any] = {}
         try:
+            from datetime import datetime, timezone
+
             info = ticker.info or {}
             current_price = info.get('currentPrice') or info.get('regularMarketPrice')
             if current_price:
@@ -50,13 +53,80 @@ class YahooMarketDataProvider(MarketDataProvider):
             if pe and str(pe) not in ('N/A', 'None'):
                 pe_ratio = float(pe)
 
-            yd = info.get('dividendYield')
-            if yd is not None and str(yd) not in ('N/A', 'None'):
-                div_yield = float(yd) * 100 if float(yd) < 1.0 else float(yd)
+            # Compute dividend yield accurately: prefer dividendRate / price * 100
+            # because yfinance >= 0.2.50 returns dividendYield already in percent
+            # (e.g. 0.31 means 0.31%, NOT 31%).
+            div_rate = info.get('dividendRate') or info.get('trailingAnnualDividendRate')
+            if div_rate is not None and price > 0:
+                try:
+                    dr = float(div_rate)
+                    if dr >= 0:
+                        div_yield = round((dr / price) * 100.0, 2)
+                except (TypeError, ValueError):
+                    pass
+            if div_yield is None:
+                tay = info.get('trailingAnnualDividendYield')
+                if tay is not None and str(tay) not in ('N/A', 'None'):
+                    val = float(tay)
+                    div_yield = round(val * 100.0 if val < 0.25 else val, 2)
+                else:
+                    yd = info.get('dividendYield')
+                    if yd is not None and str(yd) not in ('N/A', 'None'):
+                        div_yield = round(float(yd), 2)
 
             cap = info.get('marketCap')
             if cap:
                 market_cap = f"{cap / 1e6:,.2f} M"
+
+            def _opt_num(key: str, scale: float = 1.0, digits: int = 2):
+                v = info.get(key)
+                if v in (None, 'N/A', 'None', ''):
+                    return None
+                try:
+                    return round(float(v) * scale, digits)
+                except (TypeError, ValueError):
+                    return None
+
+            pb = _opt_num('priceToBook')
+            if pb is not None:
+                fundamentals['pb_ratio'] = pb
+            roe = _opt_num('returnOnEquity', scale=100.0, digits=1)
+            if roe is not None:
+                fundamentals['roe'] = roe
+            de = _opt_num('debtToEquity', scale=0.01, digits=2)  # Yahoo reports D/E in % (e.g. 150 = 1.50x)
+            if de is not None:
+                fundamentals['de_ratio'] = de
+            pm = _opt_num('profitMargins', scale=100.0, digits=1)
+            if pm is not None:
+                fundamentals['profit_margin'] = pm
+            rev_g = _opt_num('revenueGrowth', scale=100.0, digits=1)
+            if rev_g is not None:
+                fundamentals['revenue_growth'] = rev_g
+            earn_g = _opt_num('earningsGrowth', scale=100.0, digits=1)
+            if earn_g is not None:
+                fundamentals['earnings_growth'] = earn_g
+            fcf = _opt_num('freeCashflow', scale=1e-6, digits=1)  # in millions
+            if fcf is not None:
+                fundamentals['free_cashflow_m'] = fcf
+            if info.get('sector'):
+                fundamentals['sector'] = str(info['sector'])
+            if info.get('currency'):
+                fundamentals['currency'] = str(info['currency'])
+
+            # Event calendar: next earnings date and ex-dividend date
+            for raw_key, out_key in (
+                ('earningsTimestamp', 'next_earnings'),
+                ('earningsTimestampStart', 'next_earnings'),
+                ('exDividendDate', 'ex_dividend_date'),
+            ):
+                ts = info.get(raw_key)
+                if ts and out_key not in fundamentals:
+                    try:
+                        fundamentals[out_key] = datetime.fromtimestamp(
+                            int(ts), tz=timezone.utc
+                        ).strftime('%Y-%m-%d')
+                    except (TypeError, ValueError, OSError):
+                        pass
         except Exception as exc:
             print(f"[YahooProvider] Error fetching info for {clean_symbol}: {exc}")
 
@@ -75,5 +145,6 @@ class YahooMarketDataProvider(MarketDataProvider):
             "market_cap": market_cap,
             "technicals": {
                 "market_cap": market_cap,
+                **fundamentals,
             },
         }

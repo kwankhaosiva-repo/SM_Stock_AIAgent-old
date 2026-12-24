@@ -1,233 +1,295 @@
 {
-    "type": "carousel",
-    "contents": [
-        {
-            "type": "bubble",
-            "header": {
-                "type": "box",
-                "layout": "vertical",
-                "backgroundColor": "#33b5e5",
-                "contents": [
-                    {
-                        "type": "text",
-                        "text": "Global Settings",
-                        "weight": "bold",
-                        "color": "#ffffff",
-                        "size": "md"
-                    },
-                    {
-                        "type": "text",
-                        "text": "Strategy",
-                        "color": "#ffffff",
-                        "size": "3xl",
-                        "weight": "bold",
-                        "margin": "xs"
-                    }
-                ]
-            },
-            "body": {
-                "type": "box",
-                "layout": "vertical",
-                "spacing": "md",
-                "contents": [
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "DCA",
-                            "data": "action=global_strategy_dca"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Value",
-                            "data": "action=global_strategy_value"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Growth",
-                            "data": "action=global_strategy_growth"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Dividend",
-                            "data": "action=global_strategy_dividend"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Technical",
-                            "data": "action=global_strategy_technical"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "AI-Auto",
-                            "data": "action=global_strategy_ai"
-                        }
-                    }
-                ]
+  "type": "carousel",
+  "contents": [
+    {
+      "type": "bubble",
+      "header": {
+        "type": "box",
+        "layout": "vertical",
+        "backgroundColor": "#0F172A",
+        "paddingAll": "16px",
+        "contents": [
+          {
+            "type": "text",
+            "text": "INVESTMENT PROFILE",
+            "weight": "bold",
+            "color": "#94A3B8",
+            "size": "xxs"
+          },
+          {
+            "type": "text",
+            "text": "กรอบเวลาการลงทุน",
+            "color": "#FFFFFF",
+            "size": "xl",
+            "weight": "bold",
+            "margin": "xs"
+          }
+        ]
+      },
+      "body": {
+        "type": "box",
+        "layout": "vertical",
+        "spacing": "sm",
+        "contents": [
+          {
+            "type": "text",
+            "text": "เลือกระยะเวลาเพื่อให้ระบบเน้นปัจจัยพื้นฐานหรือกราฟ/จุดเข้าออกให้ตรงแนวทาง",
+            "size": "xs",
+            "color": "#475569",
+            "wrap": true,
+            "margin": "none"
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "ระยะยาว (เน้นพื้นฐาน & มูลค่า)",
+              "data": "action=global_goal_long"
             }
-        },
-        {
-            "type": "bubble",
-            "header": {
-                "type": "box",
-                "layout": "vertical",
-                "backgroundColor": "#ff8800",
-                "contents": [
-                    {
-                        "type": "text",
-                        "text": "Global Settings",
-                        "color": "#ffffff",
-                        "weight": "bold",
-                        "size": "md"
-                    },
-                    {
-                        "type": "text",
-                        "text": "Goal",
-                        "color": "#ffffff",
-                        "size": "3xl",
-                        "weight": "bold",
-                        "margin": "xs"
-                    }
-                ]
-            },
-            "body": {
-                "type": "box",
-                "layout": "vertical",
-                "spacing": "md",
-                "contents": [
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Short Term",
-                            "data": "action=global_goal_short"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Medium Term",
-                            "data": "action=global_goal_medium"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Long Term",
-                            "data": "action=global_goal_long"
-                        }
-                    }
-                ]
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "ระยะกลาง (ผสมพื้นฐาน + จังหวะ)",
+              "data": "action=global_goal_medium"
             }
-        },
-        {
-            "type": "bubble",
-            "header": {
-                "type": "box",
-                "layout": "vertical",
-                "backgroundColor": "#cc0000",
-                "contents": [
-                    {
-                        "type": "text",
-                        "text": "Global Settings",
-                        "color": "#ffffff",
-                        "weight": "bold",
-                        "size": "md"
-                    },
-                    {
-                        "type": "text",
-                        "text": "Risk",
-                        "color": "#ffffff",
-                        "size": "3xl",
-                        "weight": "bold",
-                        "margin": "xs"
-                    }
-                ]
-            },
-            "body": {
-                "type": "box",
-                "layout": "vertical",
-                "spacing": "md",
-                "contents": [
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Low",
-                            "data": "action=global_risk_low"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "Medium",
-                            "data": "action=global_risk_medium"
-                        }
-                    },
-                    {
-                        "type": "button",
-                        "style": "secondary",
-                        "height": "sm",
-                        "color": "#F0F2F5",
-                        "action": {
-                            "type": "postback",
-                            "label": "High",
-                            "data": "action=global_risk_high"
-                        }
-                    }
-                ]
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "ระยะสั้น (เทรดกราฟ & ความเสี่ยง)",
+              "data": "action=global_goal_short"
             }
-        }
-    ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "bubble",
+      "header": {
+        "type": "box",
+        "layout": "vertical",
+        "backgroundColor": "#0F172A",
+        "paddingAll": "16px",
+        "contents": [
+          {
+            "type": "text",
+            "text": "INVESTMENT PROFILE",
+            "weight": "bold",
+            "color": "#94A3B8",
+            "size": "xxs"
+          },
+          {
+            "type": "text",
+            "text": "กลยุทธ์หลัก",
+            "color": "#FFFFFF",
+            "size": "xl",
+            "weight": "bold",
+            "margin": "xs"
+          }
+        ]
+      },
+      "body": {
+        "type": "box",
+        "layout": "vertical",
+        "spacing": "sm",
+        "contents": [
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "Value (เน้นมูลค่า & งบ)",
+              "data": "action=global_strategy_value"
+            }
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "Growth (เน้นการเติบโต)",
+              "data": "action=global_strategy_growth"
+            }
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "Dividend (เน้นปันผล)",
+              "data": "action=global_strategy_dividend"
+            }
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "DCA (ทยอยสะสมสม่ำเสมอ)",
+              "data": "action=global_strategy_dca"
+            }
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "Technical (กราฟ & วอลุ่ม)",
+              "data": "action=global_strategy_technical"
+            }
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "Auto (ปรับตามสินทรัพย์)",
+              "data": "action=global_strategy_ai"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "bubble",
+      "header": {
+        "type": "box",
+        "layout": "vertical",
+        "backgroundColor": "#0F172A",
+        "paddingAll": "16px",
+        "contents": [
+          {
+            "type": "text",
+            "text": "RISK MANAGEMENT",
+            "weight": "bold",
+            "color": "#94A3B8",
+            "size": "xxs"
+          },
+          {
+            "type": "text",
+            "text": "งบพอร์ต & ความเสี่ยง",
+            "color": "#FFFFFF",
+            "size": "xl",
+            "weight": "bold",
+            "margin": "xs"
+          }
+        ]
+      },
+      "body": {
+        "type": "box",
+        "layout": "vertical",
+        "spacing": "sm",
+        "contents": [
+          {
+            "type": "text",
+            "text": "กำหนดงบพอร์ตเพื่อคำนวณขนาดไม้สูงสุดตามกฎเสี่ยง 1-2% ต่อไม้",
+            "size": "xs",
+            "color": "#475569",
+            "wrap": true
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "งบพอร์ต 50,000",
+              "data": "action=global_budget_50000"
+            }
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "งบพอร์ต 100,000",
+              "data": "action=global_budget_100000"
+            }
+          },
+          {
+            "type": "button",
+            "style": "secondary",
+            "height": "sm",
+            "color": "#F1F5F9",
+            "action": {
+              "type": "postback",
+              "label": "งบพอร์ต 500,000",
+              "data": "action=global_budget_500000"
+            }
+          },
+          {
+            "type": "separator",
+            "margin": "sm"
+          },
+          {
+            "type": "box",
+            "layout": "horizontal",
+            "spacing": "sm",
+            "contents": [
+              {
+                "type": "button",
+                "style": "secondary",
+                "height": "sm",
+                "color": "#F1F5F9",
+                "action": {
+                  "type": "postback",
+                  "label": "เสี่ยง 1%",
+                  "data": "action=global_riskpct_1"
+                }
+              },
+              {
+                "type": "button",
+                "style": "secondary",
+                "height": "sm",
+                "color": "#F1F5F9",
+                "action": {
+                  "type": "postback",
+                  "label": "เสี่ยง 1.5%",
+                  "data": "action=global_riskpct_1.5"
+                }
+              },
+              {
+                "type": "button",
+                "style": "secondary",
+                "height": "sm",
+                "color": "#F1F5F9",
+                "action": {
+                  "type": "postback",
+                  "label": "เสี่ยง 2%",
+                  "data": "action=global_riskpct_2"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

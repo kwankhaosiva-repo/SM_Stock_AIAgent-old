@@ -7,6 +7,8 @@ so the AI receives a small high-signal digest instead of raw noise.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import re
 from typing import Any, Dict, Iterable, List
 
@@ -20,17 +22,44 @@ _PUBLISHER_TAIL_RE = re.compile(r'\s+-\s+([A-Za-z0-9ก-๙.\' ]{2,40})$')
 _IMPACT_KEYWORDS: List[tuple[str, int]] = [
     ('งบ', 5), ('กำไร', 5), ('ผลประกอบการ', 5), ('earnings', 5), ('guidance', 5),
     ('ซื้อกิจการ', 5), ('เข้าซื้อ', 5), ('ควบรวม', 5), ('merger', 5), ('acquisition', 5),
-    ('ปันผล', 4), ('dividend', 4), ('buyback', 4), ('แตกตัว', 3), ('split', 3),
+    ('ปันผล', 4), ('dividend', 4), ('buyback', 4), ('แตกพาร์', 3), ('split', 3),
     ('ลดทุน', 5), ('เพิ่มทุน', 4), ('คดี', 4), ('ฟ้อง', 4), ('lawsuit', 4), ('probe', 4),
-    ('FDA', 4), ('ภาษี', 3), ('tariff', 4), ('แบน', 4), ('ห้าม', 3),
-    ('ราคาน้ำมัน', 3), ('ดอกเบี้ย', 4), ('เฟด', 4), ('Fed', 4), ('เงินบาท', 3),
-    ('GDP', 3), ('เงินเฟ้อ', 4), ('inflation', 4), ('CPI', 4),
-    ('จ่ายตลาด', 2), ('กระทบ', 3), ('ทยอยซื้อ', 2), ('ทยอยขาย', 2),
-    ('ค้างสร้าง', 1), ('โรงงาน', 2), ('ส่งออก', 3), ('สัญญา', 2),
+    ('fda', 4), ('ภาษี', 3), ('tariff', 4), ('แบน', 4), ('ห้าม', 3),
+    ('ราคาน้ำมัน', 3), ('ดอกเบี้ย', 4), ('เฟด', 4), ('fed', 4), ('เงินบาท', 4),
+    ('gdp', 3), ('เงินเฟ้อ', 4), ('inflation', 4), ('cpi', 4), ('nfp', 4),
+    ('rate cut', 5), ('rate hike', 5), ('central bank', 4), ('ธนาคารกลาง', 4), ('ธปท', 4), ('boj', 4),
+    ('dxy', 4), ('dollar', 3), ('ดอลลาร์', 4), ('real yield', 5), ('bond yield', 4), ('ทองคำ', 4), ('gold', 3),
+    ('etf', 5), ('halving', 5), ('on-chain', 4), ('liquidation', 4), ('unlock', 4), ('ปลดล็อก', 4),
+    ('hack', 5), ('แฮก', 5), ('sec', 4), ('stablecoin', 4), ('สงคราม', 4), ('war', 4),
+    ('กระทบ', 3), ('ทยอยซื้อ', 2), ('ทยอยขาย', 2), ('ส่งออก', 3), ('สัญญา', 2),
 ]
 
-_MACRO_HINTS = ('[macro]', 'ดัชนี', 'ตลาดหุ้น', 'set ', 'dow ', 'nasdaq', 's&p',
-                'เฟด', 'fed ', 'ธปท', 'แบงก์ชาติ', 'oil', 'น้ำมัน', 'ทองคำ', 'ผู้ลงทุนรายใหญ่')
+_MACRO_HINTS = (
+    '[macro]', 'ดัชนี', 'ตลาดหุ้น', 'set ', 'dow ', 'nasdaq', 's&p',
+    'เฟด', 'fed ', 'ธปท', 'แบงก์ชาติ', 'oil', 'น้ำมัน', 'ทองคำ', 'ผู้ลงทุนรายใหญ่',
+)
+
+_MACRO_PRIMARY_ASSETS = {'gold', 'forex', 'btc'}
+
+
+def _parse_pub_ts(raw: str) -> float:
+    """Parse RFC-2822 or ISO date strings into UTC epoch seconds for recency tiebreaking."""
+    text = str(raw or '').strip()
+    if not text:
+        return 0.0
+    try:
+        dt = parsedate_to_datetime(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except (TypeError, ValueError):
+        pass
+    for fmt in ('%Y-%m-%d %H:%M', '%Y-%m-%d', '%Y-%m-%dT%H:%M:%SZ'):
+        try:
+            return datetime.strptime(text[:19], fmt).replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            continue
+    return 0.0
 
 
 def clean_headline(title: str) -> str:
@@ -61,23 +90,31 @@ def headline_fingerprint(title: str) -> str:
     return text
 
 
-def impact_score(title: str) -> int:
-    """Keyword-driven impact estimate; company-specific beats generic macro."""
+def impact_score(title: str, asset_class: str = 'stock') -> int:
+    """Keyword-driven impact estimate calibrated by asset class.
+
+    For equities, company-specific headlines outrank generic macro.
+    For macro-driven assets (gold, forex, btc), macro headlines are primary drivers.
+    """
     text = str(title or '').lower()
     score = sum(w for kw, w in _IMPACT_KEYWORDS if kw in text)
     if any(h in text for h in _MACRO_HINTS):
-        score = max(1, score - 1)  # generic macro slightly de-prioritized
+        if asset_class in _MACRO_PRIMARY_ASSETS:
+            score += 1
+        else:
+            score = max(1, score - 1)
     return score
 
 
 def clean_and_rank(
     items: Iterable[Dict[str, Any]],
     max_items: int = 8,
+    asset_class: str = 'stock',
 ) -> List[Dict[str, Any]]:
     """Deduplicate + rank news dicts ({title,url,published_at,source_type}).
 
-    Ranking: impact keywords first, then company news before macro, newest
-    first as tiebreaker. Output items carry clean_title/publisher/impact_score.
+    Ranking: impact score first, then company news before macro (for stocks),
+    then newest published_at first as tiebreaker.
     """
     seen: set[str] = set()
     cleaned: List[Dict[str, Any]] = []
@@ -92,18 +129,28 @@ def clean_and_rank(
         if fp and fp in seen:
             continue
         seen.add(fp)
+        pub_raw = str(item.get('published_at') or '')
         cleaned.append({
             'title': clean,
             'url': str(item.get('url') or ''),
-            'published_at': str(item.get('published_at') or ''),
+            'published_at': pub_raw,
             'source_type': str(item.get('source_type') or 'news'),
             'publisher': publisher_of(title),
-            'impact_score': impact_score(clean),
+            'impact_score': impact_score(clean, asset_class=asset_class),
+            '_pub_ts': _parse_pub_ts(pub_raw),
         })
+
+    prefer_macro = asset_class in _MACRO_PRIMARY_ASSETS
     cleaned.sort(
-        key=lambda x: (x['impact_score'], 0 if x['source_type'] == 'company_news' else 1),
+        key=lambda x: (
+            x['impact_score'],
+            1 if (x['source_type'] == 'macro_news' if prefer_macro else x['source_type'] == 'company_news') else 0,
+            x['_pub_ts'],
+        ),
         reverse=True,
     )
+    for item in cleaned:
+        item.pop('_pub_ts', None)
     return cleaned[:max_items]
 
 

@@ -122,30 +122,51 @@ def get_company_profile(symbol):
             return _profile_from_cache(cached, 'CACHE FALLBACK')
         return {}
 
+def _build_news_search_query(symbol: str) -> str:
+    """Build a daily asset-class-specific Google News search query with recency filter."""
+    from analysis.investment_framework import detect_asset_class
+
+    clean = (symbol or '').upper().strip()
+    asset_class = detect_asset_class(clean)
+    if asset_class == 'gold':
+        return 'ราคาทองคำ ทองโลก Fed ดอกเบี้ย ดอลลาร์ when:3d'
+    if asset_class == 'btc':
+        return 'Bitcoin BTC ETF เฟด คริปโต when:3d'
+    if asset_class == 'altcoin':
+        coin = clean.split('-', 1)[0]
+        return f'{coin} crypto Bitcoin token when:3d'
+    if asset_class == 'forex':
+        pair = clean.replace('=X', '')
+        return f'{pair} ค่าเงิน อัตราแลกเปลี่ยน ดอกเบี้ย ธนาคารกลาง when:3d'
+    display_symbol = clean.replace('.BK', '')
+    return f'{display_symbol} หุ้น when:7d'
+
+
 def get_market_news(symbol):
-    """ Get News from Google News RSS in Thai """
+    """Get fresh daily news from Google News RSS tailored to the asset class."""
     try:
-        # Resolve Thai stock suffix if it has .BK
-        display_symbol = symbol.replace('.BK', '')
-        query = urllib.parse.quote(f"{display_symbol} หุ้น")
+        query_str = _build_news_search_query(symbol)
+        query = urllib.parse.quote(query_str)
         url = f"https://news.google.com/rss/search?q={query}&hl=th&gl=TH&ceid=TH:th"
-        
+
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
         response = urllib.request.urlopen(req, timeout=10)
         xml_data = response.read()
         root = ET.fromstring(xml_data)
-        
+
         news_items = []
-        for item in root.findall('.//item')[:10]:  # fetch wide, rank later
+        for item in root.findall('.//item')[:15]:  # fetch wide, rank later
             title = item.find('title')
             link = item.find('link')
             pub_date = item.find('pubDate')
-            
+            pub_text = pub_date.text if pub_date is not None else ""
+
             if title is not None:
                 news_items.append({
                     "headline": title.text,
-                    "summary": f"เผยแพร่เมื่อ: {pub_date.text}" if pub_date is not None else "",
-                    "url": link.text if link is not None else ""
+                    "summary": f"เผยแพร่เมื่อ: {pub_text}" if pub_text else "",
+                    "published_at": pub_text,
+                    "url": link.text if link is not None else "",
                 })
         return news_items
     except Exception as e:

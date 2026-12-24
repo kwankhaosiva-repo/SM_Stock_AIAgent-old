@@ -23,9 +23,13 @@ class FinnhubNewsProvider(NewsDataProvider):
     name: str = 'finnhub_news'
 
     def fetch_news(self, symbol: str) -> List[SourceItem]:
+        from analysis.investment_framework import detect_asset_class
+
         clean = symbol.upper().strip()
         if clean.endswith('.BK'):
             raise ProviderSkip('finnhub free tier: Thai equities not covered')
+        if detect_asset_class(clean) != 'stock':
+            raise ProviderSkip(f'finnhub company-news: non-equity symbol ({clean})')
         if not Config.FINNHUB_API_KEY:
             raise ProviderSkip('FINNHUB_API_KEY not set')
 

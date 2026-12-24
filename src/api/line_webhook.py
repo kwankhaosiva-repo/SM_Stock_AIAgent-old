@@ -424,7 +424,24 @@ def handle_postback(event):
                     store.update_user(user_id, {'investment_goal': final_val})
                 elif setting_type == 'risk':
                     store.update_user(user_id, {'risk_appetite': final_val})
-                line_bot_api.reply_message(event.reply_token, TextSendMessage(text=f"✓ บันทึกการตั้งค่า {setting_type.capitalize()} = {final_val}"))
+                elif setting_type == 'budget':
+                    try:
+                        budget_val = float(val_key)
+                    except ValueError:
+                        budget_val = 0.0
+                    store.update_user(user_id, {'portfolio_budget': budget_val})
+                    label = f"{budget_val:,.0f}" if budget_val > 0 else "ไม่ระบุ"
+                    line_bot_api.reply_message(event.reply_token, TextSendMessage(text=f"บันทึกงบพอร์ต = {label}"))
+                    return
+                elif setting_type == 'riskpct':
+                    try:
+                        pct_val = float(val_key)
+                    except ValueError:
+                        pct_val = 1.5
+                    store.update_user(user_id, {'risk_per_trade_pct': pct_val})
+                    line_bot_api.reply_message(event.reply_token, TextSendMessage(text=f"บันทึกความเสี่ยงต่อไม้ = {pct_val:.1f}%"))
+                    return
+                line_bot_api.reply_message(event.reply_token, TextSendMessage(text=f"บันทึกการตั้งค่า {setting_type.capitalize()} = {final_val}"))
 
         elif 'stock' in action and symbol:
             parts = action.split('_')
@@ -525,6 +542,8 @@ def handle_postback(event):
                 'investment_goal': user.get('investment_goal'),
                 'risk_appetite': user.get('risk_appetite'),
                 'report_format': user.get('report_format'),
+                'portfolio_budget': user.get('portfolio_budget', 0),
+                'risk_per_trade_pct': user.get('risk_per_trade_pct'),
             }
             safe_items = [
                 {

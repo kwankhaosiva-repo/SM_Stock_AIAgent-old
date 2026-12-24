@@ -29,7 +29,17 @@ def _empty_indicators() -> Dict[str, Any]:
         'momentum5': 'N/A',
         'consolidation': 'N/A',
         'obv_trend': 'N/A',
+        'volume_ratio': 'N/A',
     }
+
+
+def _price_decimals(reference_price: float) -> int:
+    """Use 4 decimals for Forex/sub-dollar assets (< 2.0), 2 decimals otherwise."""
+    return 4 if abs(reference_price) < 2.0 else 2
+
+
+def _fmt_price(value: float, decimals: int) -> str:
+    return f"{value:.{decimals}f}"
 
 
 def _align_prices_volumes(
@@ -84,25 +94,26 @@ def calculate_indicators(
         return _empty_indicators()
 
     out = _empty_indicators()
+    dec = _price_decimals(float(series.iloc[-1]))
 
     # SMA 20
     sma20 = 'N/A'
     if len(series) >= 20:
-        sma20 = f"{series.rolling(window=20).mean().iloc[-1]:.2f}"
+        sma20 = _fmt_price(float(series.rolling(window=20).mean().iloc[-1]), dec)
     elif len(series) >= 5:
-        sma20 = f"{series.mean():.2f}"
+        sma20 = _fmt_price(float(series.mean()), dec)
 
     # SMA 50
     sma50 = 'N/A'
     if len(series) >= 50:
-        sma50 = f"{series.rolling(window=50).mean().iloc[-1]:.2f}"
+        sma50 = _fmt_price(float(series.rolling(window=50).mean().iloc[-1]), dec)
 
-    # RSI 14
+    # RSI 14 (Wilder's Smoothing — matches TradingView / Yahoo Finance)
     rsi = 'N/A'
     if len(series) >= 15:
         delta = series.diff()
-        gain = delta.clip(lower=0).rolling(window=14).mean()
-        loss = (-delta.clip(upper=0)).rolling(window=14).mean()
+        gain = delta.clip(lower=0).ewm(alpha=1.0 / 14.0, min_periods=14, adjust=False).mean()
+        loss = (-delta.clip(upper=0)).ewm(alpha=1.0 / 14.0, min_periods=14, adjust=False).mean()
         last_loss = loss.iloc[-1]
         last_gain = gain.iloc[-1]
 
@@ -118,9 +129,10 @@ def calculate_indicators(
     # Volatility (Annualized 30-day standard deviation of log returns)
     volatility = 'N/A'
     if len(series) >= 10:
-        pct_changes = series.pct_change().dropna()
-        if not pct_changes.empty:
-            daily_std = pct_changes.tail(30).std()
+        ratio = (series / series.shift(1)).dropna()
+        log_returns = ratio[ratio > 0].apply(math.log)
+        if not log_returns.empty:
+            daily_std = log_returns.tail(30).std()
             if not pd.isna(daily_std):
                 annual_vol = daily_std * math.sqrt(252) * 100
                 volatility = f"{annual_vol:.1f}%"
@@ -128,12 +140,12 @@ def calculate_indicators(
     # Support & Resistance (recent 20-30 periods swing min/max)
     window = min(len(series), 30)
     recent = series.tail(window)
-    support = f"{recent.min():.2f}"
-    resistance = f"{recent.max():.2f}"
+    support = _fmt_price(float(recent.min()), dec)
+    resistance = _fmt_price(float(recent.max()), dec)
 
     # Year high & low
-    year_high = f"{series.max():.2f}"
-    year_low = f"{series.min():.2f}"
+    year_high = _fmt_price(float(series.max()), dec)
+    year_low = _fmt_price(float(series.min()), dec)
 
     out.update({
         'rsi': rsi,
@@ -149,7 +161,7 @@ def calculate_indicators(
     # --- EMA 20 / 50 / 200 (span = period; needs at least `period` bars) ---
     def _ema(n: int) -> str:
         if len(series) >= n:
-            return f"{series.ewm(span=n, adjust=False).mean().iloc[-1]:.2f}"
+            return _fmt_price(float(series.ewm(span=n, adjust=False).mean().iloc[-1]), dec)
         return 'N/A'
 
     out['ema20'] = _ema(20)
@@ -159,10 +171,10 @@ def calculate_indicators(
     # --- Bollinger Bands (20 periods, +/- 2 standard deviations) ---
     if len(series) >= 20:
         window20 = series.tail(20)
-        basis = window20.mean()
-        sd = window20.std(ddof=0)
-        out['boll_lower'] = f"{basis - 2 * sd:.2f}"
-        out['boll_upper'] = f"{basis + 2 * sd:.2f}"
+        basis = float(window20.mean())
+        sd = float(window20.std(ddof=0))
+        out['boll_lower'] = _fmt_price(basis - 2 * sd, dec)
+        out['boll_upper'] = _fmt_price(basis + 2 * sd, dec)
 
     # --- MACD (12/26/9): line, signal, histogram ---
     if len(series) >= 35:
@@ -170,13 +182,14 @@ def calculate_indicators(
         ema26 = series.ewm(span=26, adjust=False).mean()
         macd_line = ema12 - ema26
         signal_line = macd_line.ewm(span=9, adjust=False).mean()
-        out['macd'] = f"{macd_line.iloc[-1]:.3f}"
-        out['macd_signal'] = f"{signal_line.iloc[-1]:.3f}"
-        out['macd_hist'] = f"{(macd_line - signal_line).iloc[-1]:.3f}"
+        macd_dec = 4 if dec == 4 else 3
+        out['macd'] = f"{macd_line.iloc[-1]:.{macd_dec}f}"
+        out['macd_signal'] = f"{signal_line.iloc[-1]:.{macd_dec}f}"
+        out['macd_hist'] = f"{(macd_line - signal_line).iloc[-1]:.{macd_dec}f}"
 
     # --- 5-day average price + 5-day momentum ---
     if len(series) >= 5:
-        out['avg5'] = f"{series.tail(5).mean():.2f}"
+        out['avg5'] = _fmt_price(float(series.tail(5).mean()), dec)
     if len(series) >= 6:
         change5 = (series.iloc[-1] / series.iloc[-6] - 1) * 100
         out['momentum5'] = f"{change5:+.1f}%"
@@ -188,7 +201,7 @@ def calculate_indicators(
         if mean10:
             out['consolidation'] = f"{(w10.max() - w10.min()) / mean10 * 100:.1f}%"
 
-    # --- OBV trend (needs aligned daily volumes) ---
+    # --- OBV trend + Relative Volume (RVOL = latest vol / 20d avg vol) ---
     if volume_list and len(volume_list) == len(price_list) and len(price_list) >= 3:
         vol_series = pd.Series(volume_list, dtype='float64')
         direction = series.diff().fillna(0).apply(lambda d: 1.0 if d > 0 else (-1.0 if d < 0 else 0.0))
@@ -201,6 +214,12 @@ def calculate_indicators(
             out['obv_trend'] = 'falling'
         else:
             out['obv_trend'] = 'flat'
+
+        if len(vol_series) >= 5:
+            avg_vol = float(vol_series.tail(min(20, len(vol_series))).mean())
+            latest_vol = float(vol_series.iloc[-1])
+            if avg_vol > 0 and latest_vol > 0:
+                out['volume_ratio'] = f"{latest_vol / avg_vol:.2f}x"
 
     return out
 

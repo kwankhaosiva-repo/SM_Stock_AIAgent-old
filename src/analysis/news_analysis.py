@@ -18,6 +18,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 from analysis.indicators import infer_trend
+from analysis.investment_framework import compute_risk_plan, get_framework_spec
 from analysis.news_cleaning import clean_and_rank, short_line
 from llm_providers import LLMRouter, ProviderError
 from models.analysis_models import MarketSnapshotData
@@ -39,14 +40,11 @@ def _extract_cited(text: str) -> List[int]:
 
 
 def _news_digest(
-    snapshot: MarketSnapshotData, extra_news: Optional[List[str]]
+    snapshot: MarketSnapshotData,
+    extra_news: Optional[List[str]],
+    asset_class: str = 'stock',
 ) -> tuple[List[Dict[str, Any]], int]:
-    """Cleaned, deduped, impact-ranked news with URLs kept for the News view.
-
-    Returns (digest, raw_count) where raw_count is how many headlines were
-    fetched BEFORE cleaning/dedup/ranking — surfaced on cards as
-    "คัดกรองจาก N จากที่ดึงมา M ข่าว".
-    """
+    """Cleaned, deduped, impact-ranked news with URLs kept for the News view."""
     raw: List[Dict[str, Any]] = [
         {
             'title': s.title,
@@ -59,7 +57,38 @@ def _news_digest(
     for item in extra_news or []:
         raw.append({'title': item, 'url': '', 'published_at': '', 'source_type': 'news'})
     raw_count = len(raw)
-    return clean_and_rank(raw, max_items=8), raw_count
+    return clean_and_rank(raw, max_items=8, asset_class=asset_class), raw_count
+
+
+def _fundamental_context(snapshot: MarketSnapshotData) -> str:
+    """Summarize verified fundamental & calendar metrics from the snapshot for the AI."""
+    tech = snapshot.technicals or {}
+    parts: List[str] = []
+    if snapshot.pe_ratio not in (None, 'N/A'):
+        parts.append(f"P/E {float(snapshot.pe_ratio):.1f}x")
+    if tech.get('pb_ratio') is not None:
+        parts.append(f"P/BV {tech['pb_ratio']:.2f}x")
+    if snapshot.div_yield not in (None, 'N/A'):
+        parts.append(f"ปันผล {float(snapshot.div_yield):.2f}%")
+    if tech.get('roe') is not None:
+        parts.append(f"ROE {tech['roe']:.1f}%")
+    if tech.get('de_ratio') is not None:
+        parts.append(f"D/E {tech['de_ratio']:.2f}x")
+    if tech.get('profit_margin') is not None:
+        parts.append(f"อัตรากำไรสุทธิ {tech['profit_margin']:.1f}%")
+    if tech.get('revenue_growth') is not None:
+        parts.append(f"รายได้โต {tech['revenue_growth']:+.1f}%")
+    if tech.get('earnings_growth') is not None:
+        parts.append(f"กำไรโต {tech['earnings_growth']:+.1f}%")
+    if tech.get('free_cashflow_m') is not None:
+        parts.append(f"กระแสเงินสดอิสระ (FCF) {tech['free_cashflow_m']:,.1f}M")
+    if tech.get('sector'):
+        parts.append(f"กลุ่ม {tech['sector']}")
+    if tech.get('next_earnings'):
+        parts.append(f"ปฏิทินประกาศงบ: {tech['next_earnings']}")
+    if tech.get('ex_dividend_date'):
+        parts.append(f"วันขึ้น XD: {tech['ex_dividend_date']}")
+    return '; '.join(parts)
 
 
 def _technical_context(snapshot: MarketSnapshotData) -> str:
@@ -107,6 +136,22 @@ def _technical_context(snapshot: MarketSnapshotData) -> str:
                 parts.append(f'MACD histogram {macd_hist} ({"บวก = โมเมนตัมขาขึ้น" if mh > 0 else "ลบ = โมเมนตัมขาลง"})')
         except (TypeError, ValueError):
             pass
+        ema200 = tech.get('ema200')
+        if ema200 not in (None, '-', 'N/A'):
+            try:
+                e200 = float(ema200)
+                parts.append(
+                    f"EMA200 {ema200} ({'ราคาเหนือเส้น 200 วัน = ขาขึ้นระยะยาว' if p >= e200 else 'ราคาต่ำกว่าเส้น 200 วัน = แนวโน้มใหญ่ยังกดดัน'})"
+                )
+            except (TypeError, ValueError):
+                pass
+        obv_trend = tech.get('obv_trend')
+        if obv_trend in ('rising', 'falling', 'flat'):
+            obv_th = {'rising': 'เพิ่มขึ้น (มีแรงซื้อสะสม)', 'falling': 'ลดลง (มีแรงขายออก)', 'flat': 'ทรงตัว'}[obv_trend]
+            parts.append(f"OBV {obv_th}")
+        rvol = tech.get('volume_ratio')
+        if rvol not in (None, '-', 'N/A'):
+            parts.append(f"วอลุ่มเทียบค่าเฉลี่ย 20 วัน = {rvol}")
         yh = tech.get('year_high')
         yl = tech.get('year_low')
         if yh not in (None, '-', 'N/A') and yl not in (None, '-', 'N/A'):
@@ -269,10 +314,15 @@ def analyze_news(
     """Caller supplies a cached snapshot (and optional raw headlines);
     the AI turn is delegated to the provider router."""
     router = router or LLMRouter()
+    spec = get_framework_spec(snapshot.symbol, profile)
+    risk_plan = compute_risk_plan(
+        snapshot.price, snapshot.technicals, profile, asset_class=spec['asset_class']
+    )
     trend = infer_trend(snapshot.price, snapshot.technicals)
-    digest, raw_count = _news_digest(snapshot, extra_news)
+    digest, raw_count = _news_digest(snapshot, extra_news, asset_class=spec['asset_class'])
     news_count = len(digest)
-    print(f"[NewsPipeline] raw={raw_count} -> kept={news_count} (clean+dedup+rank, max 8)")
+    print(f"[NewsPipeline] raw={raw_count} -> kept={news_count} (asset={spec['asset_class']}, clean+dedup+rank, max 8)")
+    fund_ctx = _fundamental_context(snapshot)
     tech_ctx = _technical_context(snapshot)
     stat_reasons = _stat_reasons(snapshot)
 
@@ -285,30 +335,51 @@ def analyze_news(
         for idx, item in enumerate(digest, 1)
     ) or '(ไม่มีข่าวในระบบ)'
 
+    pillars_block = '\n'.join(f"- {p}" for p in spec['focus_pillars'])
+    risk_ctx = ''
+    if risk_plan.get('available'):
+        risk_ctx = (
+            f"แผนความเสี่ยงคำนวณจริง: เข้า {risk_plan['entry_display']} | "
+            f"ตัดขาดทุน {risk_plan['stop_loss_display']} ({risk_plan['stop_source']}) | "
+            f"เป้า {risk_plan['take_profit_display']} ({risk_plan['target_source']}) | "
+            f"R:R 1:{risk_plan['rr_ratio']:.2f} | เสี่ยงต่อไม้ {risk_plan['risk_pct']:.1f}%"
+        )
+        if risk_plan.get('max_units_display') is not None:
+            risk_ctx += f" (งบ {risk_plan['portfolio_budget']:,.0f} -> สูงสุด {risk_plan['max_units_display']} หน่วย)"
+
     prompt = (
         f"{_SYSTEM}\n\n"
-        f"หุ้น: {snapshot.symbol} | ราคาปัจจุบัน {snapshot.price:,.2f} | "
-        f"P/E {snapshot.pe_ratio or 'N/A'} | Dividend {snapshot.div_yield or 'N/A'}%\n"
-        f"ข่าวที่คัดกรองแล้วทั้งหมด {news_count} ข่าว (เรียงตามน้ำหนักคร่าวๆ ให้ตรวจสอบซ้ำ):\n"
-        f"{news_block}\n\n"
-        + (f"บริบทเทคนิค: {tech_ctx}\n\n" if tech_ctx else '')
+        f"สินทรัพย์: {snapshot.symbol} ({spec['asset_label']} · โหมด: {spec['horizon_label']})\n"
+        f"คำถามหลักที่ต้องตอบให้ชัด: {spec['core_question']}\n"
+        f"ราคาปัจจุบัน {risk_plan.get('entry_display') or f'{snapshot.price:,.2f}'}\n"
+        + (f"ข้อมูลงบ/มูลค่า/ปฏิทินจริง: {fund_ctx}\n" if fund_ctx else "ข้อมูลงบ: ไม่มีข้อมูลงบการเงินสำหรับสินทรัพย์นี้ (ให้วิเคราะห์ปัจจัยมหภาคแทน)\n")
+        + f"ปัจจัยหลักที่ต้องใช้ประเมิน:\n{pillars_block}\n\n"
+        + f"ข่าวที่คัดกรองแล้วทั้งหมด {news_count} ข่าว (เรียงตามน้ำหนักคร่าวๆ ให้ตรวจสอบซ้ำ):\n"
+        + f"{news_block}\n\n"
+        + (f"บริบทเทคนิคและวอลุ่ม: {tech_ctx}\n" if tech_ctx else '')
+        + (f"{risk_ctx}\n\n" if risk_ctx else '\n')
+        + "กฎความแม่นยำ (ห้ามละเมิด):\n"
+        + "- อ้างอิงเฉพาะตัวเลขที่มีในข้อมูลด้านบนเท่านั้น ห้ามแต่งตัวเลขหรือข่าวเอง\n"
+        + "- ค่า impact (Positive/Mixed/Negative) ต้องสอดคล้องกับเหตุผลและคำแนะนำ หากสัญญาณขัดแย้งกันให้ใช้ Mixed\n"
+        + "- หากมีวันประกาศงบ/วันขึ้น XD หรือข่าวอาจถูกตลาดรับรู้ไปแล้ว (priced in) ให้ระบุเตือนสั้นๆ\n\n"
         + "งานของคุณ:\n"
-        "1. สังเคราะห์ข่าวทั้งหมดเป็นประเด็นหลัก 2-3 ประโยค (ไม่ใช่เล่าทีละข่าว) เชื่อมโยงข่าวรายตัว + ข่าวมหภาค + เทคนิค\n"
-        "2. จัดอันดับข่าวตามผลกระทบต่อราคาหุ้นตัวนี้ (ราคาย่อยหนักที่สุดมาก่อน) และระบุเพราะอะไรทีละข่าว\n"
-        "3. แยกเหตุผลเป็น 3 หมวด: จากข่าว / จากงบการเงิน / จากตัวเลขสถิติ (P/E, RSI, แนวรับ-ต้าน, ช่วง 52 สัปดาห์)\n\n"
-        'ตอบเป็น JSON เท่านั้น (ห้ามมีข้อความอื่น ห้าม Markdown fence):\n'
-        '{"summary": "สรุปสังเคราะห์ 2-3 ประโยค อ้างเลขข่าว [1][2] ที่ใช้จริง", '
-        '"impact": "Positive|Mixed|Negative", '
-        '"news_flash": ["ข่าวเด่นสุดๆ บรรทัดละข่าว ไม่เกิน 90 ตัวอักษร เอาแค่ 2 ข่าวที่กระทบสุด"], '
-        '"news_detail": [{"no": 1, "title": "หัวข้อข่าว", "publisher": "ชื่อสำนัก", '
-        '"url": "ใช้เฉพาะ url จากรายการด้านบนเท่านั้น ห้ามแต่ง", '
-        '"impact": "Positive|Mixed|Negative", "why": "กระทบราคาอย่างไรเพราะอะไร 1 ประโยค"}'
-        f' (เรียงตามน้ำหนักกระทบสุด ห้ามซ้ำหมายเลข ใช้ครบทุกข่าวที่เกี่ยว)], '
-        '"reasons": {"news": ["เหตุผลจากข่าว ไม่เกิน 2 ข้อ"], '
-        '"financials": ["เหตุผลจากงบ/P/E/ปันผล ไม่เกิน 2 ข้อ ถ้าไม่มีข้อมูลงบให้บอกว่าไม่มีข้อมูล"], '
-        '"stats": ["เหตุผลจาก RSI/แนวรับต้าน/MA/52 สัปดาห์ ไม่เกิน 2 ข้อ"]}, '
-        '"advice": ["คำแนะนำปฏิบัติสั้นสุด 1 ข้อ"], '
-        '"disclaimer": "ข้อมูลเพื่อประกอบการพิจารณา ไม่ใช่คำแนะนำการลงทุน"}'
+        + "1. ตอบคำถามหลักด้านบนด้วยการสังเคราะห์ข่าว + ปัจจัยหลัก + เทคนิค เป็น 2-3 ประโยคกระชับ (ไม่ใช่เล่าทีละข่าว)\n"
+        + "2. จัดอันดับข่าวตามผลกระทบต่อราคาสินทรัพย์นี้ (กระทบหนักสุดมาก่อน) และระบุเพราะอะไรทีละข่าว\n"
+        + "3. แยกเหตุผลเป็น 3 หมวด: จากข่าว / จากงบหรือปัจจัยมหภาค / จากตัวเลขสถิติและกราฟ\n"
+        + "4. ให้คำแนะนำปฏิบัติสั้นสุด 1 ข้อที่สอดคล้องกับโหมดการลงทุนและแผนความเสี่ยง\n\n"
+        + 'ตอบเป็น JSON เท่านั้น (ห้ามมีข้อความอื่น ห้าม Markdown fence):\n'
+        + '{"summary": "สรุปสังเคราะห์ 2-3 ประโยค อ้างเลขข่าว [1][2] ที่ใช้จริง", '
+        + '"impact": "Positive|Mixed|Negative", '
+        + '"news_flash": ["ข่าวเด่นสุดๆ บรรทัดละข่าว ไม่เกิน 90 ตัวอักษร เอาแค่ 2 ข่าวที่กระทบสุด"], '
+        + '"news_detail": [{"no": 1, "title": "หัวข้อข่าว", "publisher": "ชื่อสำนัก", '
+        + '"url": "ใช้เฉพาะ url จากรายการด้านบนเท่านั้น ห้ามแต่ง", '
+        + '"impact": "Positive|Mixed|Negative", "why": "กระทบราคาอย่างไรเพราะอะไร 1 ประโยค"}'
+        + f' (เรียงตามน้ำหนักกระทบสุด ห้ามซ้ำหมายเลข ใช้ครบทุกข่าวที่เกี่ยว)], '
+        + '"reasons": {"news": ["เหตุผลจากข่าว ไม่เกิน 2 ข้อ"], '
+        + '"financials": ["เหตุผลจากงบ (P/E, P/BV, ROE, D/E, FCF, ปันผล) หรือปัจจัยมหภาค (ดอกเบี้ย/ดอลลาร์/ETF) ไม่เกิน 2 ข้อ"], '
+        + '"stats": ["เหตุผลจาก RSI/EMA/MACD/แนวรับต้าน/วอลุ่ม ไม่เกิน 2 ข้อ"]}, '
+        + '"advice": ["คำแนะนำปฏิบัติสั้นสุด 1 ข้อ"], '
+        + '"disclaimer": "ข้อมูลเพื่อประกอบการพิจารณา ไม่ใช่คำแนะนำการลงทุน"}'
     )
 
     try:
@@ -358,6 +429,13 @@ def analyze_news(
             "news_count": news_count,
             "raw_count": raw_count,
             "news_cited": cited,
+            "asset_class": spec['asset_class'],
+            "asset_label": spec['asset_label'],
+            "horizon": spec['horizon'],
+            "horizon_label": spec['horizon_label'],
+            "core_question": spec['core_question'],
+            "risk_plan": risk_plan,
+            "risk_warning": spec['risk_warning'],
             # Legacy keys for older renderers (web chat / discord)
             "news": flash,
         }
@@ -369,4 +447,11 @@ def analyze_news(
         fallback["raw_count"] = raw_count
         fallback["news_cited"] = []
         fallback["legacy_stats"] = stat_reasons[:2]
+        fallback["asset_class"] = spec['asset_class']
+        fallback["asset_label"] = spec['asset_label']
+        fallback["horizon"] = spec['horizon']
+        fallback["horizon_label"] = spec['horizon_label']
+        fallback["core_question"] = spec['core_question']
+        fallback["risk_plan"] = risk_plan
+        fallback["risk_warning"] = spec['risk_warning']
         return fallback

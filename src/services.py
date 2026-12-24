@@ -21,6 +21,8 @@ def process_stock_list(stocks, callback_func=None, user_id=None, user_settings=N
             'investment_goal': getattr(item, 'goal', None) or settings.get('investment_goal', 'Medium'),
             'risk_appetite': getattr(item, 'risk', None) or settings.get('risk_appetite', 'Medium'),
             'report_format': getattr(item, 'report_format', None) or settings.get('report_format', 'Short'),
+            'portfolio_budget': settings.get('portfolio_budget', 0),
+            'risk_per_trade_pct': settings.get('risk_per_trade_pct'),
         }
         try:
             snapshot, _ = snapshot_service.get_or_collect(symbol)
