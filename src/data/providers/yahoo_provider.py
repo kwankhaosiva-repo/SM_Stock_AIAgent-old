@@ -67,12 +67,18 @@ class YahooMarketDataProvider(MarketDataProvider):
             if div_yield is None:
                 tay = info.get('trailingAnnualDividendYield')
                 if tay is not None and str(tay) not in ('N/A', 'None'):
-                    val = float(tay)
-                    div_yield = round(val * 100.0 if val < 0.25 else val, 2)
+                    try:
+                        val = float(tay)
+                        div_yield = round(val * 100.0 if val < 0.25 else val, 2)
+                    except (TypeError, ValueError):
+                        pass
                 else:
                     yd = info.get('dividendYield')
                     if yd is not None and str(yd) not in ('N/A', 'None'):
-                        div_yield = round(float(yd), 2)
+                        try:
+                            div_yield = round(float(yd), 2)
+                        except (TypeError, ValueError):
+                            pass
 
             cap = info.get('marketCap')
             if cap:

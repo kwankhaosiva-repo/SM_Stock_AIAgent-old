@@ -425,8 +425,11 @@ def handle_postback(event):
                 elif setting_type == 'risk':
                     store.update_user(user_id, {'risk_appetite': final_val})
                 elif setting_type == 'budget':
+                    import math
                     try:
                         budget_val = float(val_key)
+                        if not math.isfinite(budget_val) or budget_val < 0:
+                            budget_val = 0.0
                     except ValueError:
                         budget_val = 0.0
                     store.update_user(user_id, {'portfolio_budget': budget_val})
@@ -434,8 +437,11 @@ def handle_postback(event):
                     line_bot_api.reply_message(event.reply_token, TextSendMessage(text=f"บันทึกงบพอร์ต = {label}"))
                     return
                 elif setting_type == 'riskpct':
+                    import math
                     try:
                         pct_val = float(val_key)
+                        if not math.isfinite(pct_val) or pct_val <= 0 or pct_val > 5.0:
+                            pct_val = 1.5
                     except ValueError:
                         pct_val = 1.5
                     store.update_user(user_id, {'risk_per_trade_pct': pct_val})

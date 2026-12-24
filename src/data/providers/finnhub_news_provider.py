@@ -12,6 +12,7 @@ from typing import Any, Dict, List
 import requests
 
 from config import Config
+import store
 from models.analysis_models import SourceItem
 
 from .base import NewsDataProvider, ProviderSkip
@@ -32,6 +33,13 @@ class FinnhubNewsProvider(NewsDataProvider):
             raise ProviderSkip(f'finnhub company-news: non-equity symbol ({clean})')
         if not Config.FINNHUB_API_KEY:
             raise ProviderSkip('FINNHUB_API_KEY not set')
+
+        cache_key = f'news_finnhub_{clean}'
+        cache_hours = getattr(Config, 'FINNHUB_NEWS_CACHE_HOURS', 2)
+        cached = store.get_financial_cache(cache_key, cache_hours)
+        cached_data = cached.get('data') if isinstance(cached, dict) else None
+        if isinstance(cached_data, dict) and isinstance(cached_data.get('sources'), list):
+            return [SourceItem.from_dict(item) for item in cached_data['sources']]
 
         end = datetime.utcnow()
         start = end - timedelta(days=7)
@@ -78,4 +86,5 @@ class FinnhubNewsProvider(NewsDataProvider):
             ))
         if not sources:
             raise ProviderSkip('finnhub: no company news this week')
+        store.save_financial_cache(cache_key, {'sources': [s.to_dict() for s in sources]}, 'finnhub')
         return sources

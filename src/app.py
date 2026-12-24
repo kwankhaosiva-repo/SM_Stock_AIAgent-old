@@ -69,6 +69,9 @@ def debug_config():
         'GROQ_API_KEY': status('GROQ_API_KEY') or status('GROQ_API'),
         'MISTRAL_API_KEY': status('MISTRAL_API_KEY') or status('MISTRAL_API'),
         'OPENROUTER_API_KEY': status('OPENROUTER_API_KEY') or status('OPENROUTER_API'),
+        'FEDERAL_API': 'SET' if Config.FRED_API_KEY else 'PLACEHOLDER/EMPTY',
+        'COIN_GECKO_API': 'SET' if Config.COINGECKO_API_KEY else 'PLACEHOLDER/EMPTY',
+        'FINNHUB_API_KEY': 'SET' if Config.FINNHUB_API_KEY else 'PLACEHOLDER/EMPTY',
         'DATA_BACKEND': store.backend_name(),
         'FIRESTORE_DATABASE': os.environ.get('FIRESTORE_DATABASE', 'agent-stocks'),
     }, 200

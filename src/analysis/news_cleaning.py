@@ -54,9 +54,16 @@ def _parse_pub_ts(raw: str) -> float:
         return dt.timestamp()
     except (TypeError, ValueError):
         pass
-    for fmt in ('%Y-%m-%d %H:%M', '%Y-%m-%d', '%Y-%m-%dT%H:%M:%SZ'):
+    try:
+        iso_dt = datetime.fromisoformat(text.replace('Z', '+00:00'))
+        if iso_dt.tzinfo is None:
+            iso_dt = iso_dt.replace(tzinfo=timezone.utc)
+        return iso_dt.timestamp()
+    except ValueError:
+        pass
+    for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
         try:
-            return datetime.strptime(text[:19], fmt).replace(tzinfo=timezone.utc).timestamp()
+            return datetime.strptime(text[:len(fmt) + 2].strip(), fmt).replace(tzinfo=timezone.utc).timestamp()
         except ValueError:
             continue
     return 0.0
@@ -90,6 +97,13 @@ def headline_fingerprint(title: str) -> str:
     return text
 
 
+def _keyword_matches(keyword: str, text: str) -> bool:
+    """Use word boundaries for ASCII keywords to avoid false positives (e.g. 'war' in 'forward')."""
+    if keyword.isascii():
+        return re.search(rf'\b{re.escape(keyword)}\b', text) is not None
+    return keyword in text
+
+
 def impact_score(title: str, asset_class: str = 'stock') -> int:
     """Keyword-driven impact estimate calibrated by asset class.
 
@@ -97,7 +111,7 @@ def impact_score(title: str, asset_class: str = 'stock') -> int:
     For macro-driven assets (gold, forex, btc), macro headlines are primary drivers.
     """
     text = str(title or '').lower()
-    score = sum(w for kw, w in _IMPACT_KEYWORDS if kw in text)
+    score = sum(w for kw, w in _IMPACT_KEYWORDS if _keyword_matches(kw, text))
     if any(h in text for h in _MACRO_HINTS):
         if asset_class in _MACRO_PRIMARY_ASSETS:
             score += 1

@@ -68,6 +68,21 @@ class Config:
     # Financial Modeling Prep (balance-sheet fallback when Yahoo blocks)
     FMP_API_KEY = os.getenv('FMP_API_KEY', '')
 
+    # FRED (Federal Reserve Economic Data) — US Real Yield (DFII10), Broad USD (DTWEXBGS)
+    # Supports FEDERAL_API (user's Secret Manager key) as well as FRED_API_KEY / FRED_API.
+    FRED_API_KEY = (
+        os.getenv('FEDERAL_API')
+        or os.getenv('FRED_API_KEY')
+        or os.getenv('FRED_API', '')
+    )
+
+    # CoinGecko Demo API — FDV, market cap, supply for BTC/Altcoins
+    # Supports COIN_GECKO_API (user's Secret Manager key) as well as COINGECKO_API_KEY.
+    COINGECKO_API_KEY = (
+        os.getenv('COIN_GECKO_API')
+        or os.getenv('COINGECKO_API_KEY', '')
+    )
+
     # Optional local data relay (Cloudflare Tunnel URL of the home agent)
     DATA_RELAY_URL = os.getenv('DATA_RELAY_URL', '')
 
@@ -121,6 +136,9 @@ class Config:
     QUEUE_NAME = os.getenv('QUEUE_NAME', 'reports')
     REPORT_QUEUE_MODE = os.getenv('REPORT_QUEUE_MODE', 'auto').lower()
     MARKET_SNAPSHOT_TTL_MINUTES = int(os.getenv('MARKET_SNAPSHOT_TTL_MINUTES', '15'))
+    FRED_CACHE_HOURS = int(os.getenv('FRED_CACHE_HOURS', '24'))
+    CRYPTO_CACHE_HOURS = int(os.getenv('CRYPTO_CACHE_HOURS', '6'))
+    FINNHUB_NEWS_CACHE_HOURS = int(os.getenv('FINNHUB_NEWS_CACHE_HOURS', '2'))
 
     # App Settings
     SCHEDULER_TIMEZONE = 'Asia/Bangkok'

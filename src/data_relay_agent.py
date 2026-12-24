@@ -79,13 +79,28 @@ def quote(symbol: str):
             return jsonify({'error': 'no price'}), 404
 
         pe = info.get('trailingPE') or info.get('forwardPE')
-        yd = info.get('dividendYield')
+        div_rate = info.get('dividendRate') or info.get('trailingAnnualDividendRate')
+        div_yield = None
+        if div_rate is not None and price > 0:
+            try:
+                dr = float(div_rate)
+                if dr >= 0:
+                    div_yield = round((dr / price) * 100.0, 2)
+            except (TypeError, ValueError):
+                pass
+        if div_yield is None:
+            yd = info.get('dividendYield')
+            if yd is not None and str(yd) not in ('N/A', 'None'):
+                try:
+                    div_yield = round(float(yd), 2)
+                except (TypeError, ValueError):
+                    pass
 
         return jsonify({
             'symbol': symbol,
             'price': price,
             'pe_ratio': float(pe) if pe else None,
-            'div_yield': (float(yd) * 100 if float(yd) < 1.0 else float(yd)) if yd else None,
+            'div_yield': div_yield,
             'history': history_prices,
             'volumes': history_volumes,
             'technicals': {},

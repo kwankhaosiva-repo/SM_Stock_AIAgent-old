@@ -219,27 +219,29 @@ def get_candles_and_indicators(symbol):
         return None
 
 def get_general_market_news():
-    """ Get General Market News from Google News RSS """
+    """Get fresh general macro market news from Google News RSS."""
     try:
-        query = urllib.parse.quote("ตลาดหุ้นไทย")
+        query = urllib.parse.quote("ตลาดหุ้นไทย เศรษฐกิจโลก เฟด ดอกเบี้ย when:3d")
         url = f"https://news.google.com/rss/search?q={query}&hl=th&gl=TH&ceid=TH:th"
-        
+
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
         response = urllib.request.urlopen(req, timeout=10)
         xml_data = response.read()
         root = ET.fromstring(xml_data)
-        
+
         news_items = []
         for item in root.findall('.//item')[:10]:  # fetch wide, rank later
             title = item.find('title')
             link = item.find('link')
             pub_date = item.find('pubDate')
-            
+            pub_text = pub_date.text if pub_date is not None else ""
+
             if title is not None:
                 news_items.append({
                     "headline": title.text,
-                    "summary": f"เผยแพร่เมื่อ: {pub_date.text}" if pub_date is not None else "",
-                    "url": link.text if link is not None else ""
+                    "summary": f"เผยแพร่เมื่อ: {pub_text}" if pub_text else "",
+                    "published_at": pub_text,
+                    "url": link.text if link is not None else "",
                 })
         return news_items
     except Exception as e:

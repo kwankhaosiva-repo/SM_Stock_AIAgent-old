@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional
 from analysis.indicators import infer_trend
 from analysis.investment_framework import compute_risk_plan, get_framework_spec
 from analysis.news_cleaning import clean_and_rank, short_line
+from data.providers.crypto_metrics_provider import format_crypto_context, get_crypto_metrics
+from data.providers.fred_macro_provider import format_macro_context, get_macro_snapshot
 from llm_providers import LLMRouter, ProviderError
 from models.analysis_models import MarketSnapshotData
 
@@ -326,6 +328,21 @@ def analyze_news(
     tech_ctx = _technical_context(snapshot)
     stat_reasons = _stat_reasons(snapshot)
 
+    # Enrich with cached macro (FRED: DFII10, DTWEXBGS) and crypto (CoinGecko/DefiLlama) data
+    macro_ctx = ''
+    if spec['asset_class'] in ('gold', 'forex', 'btc', 'altcoin') or spec['horizon'] == 'long_term':
+        try:
+            macro_ctx = format_macro_context(get_macro_snapshot())
+        except Exception as exc:
+            print(f"[NewsAnalysis] Macro enrichment skipped: {exc}")
+
+    crypto_ctx = ''
+    if spec['asset_class'] in ('btc', 'altcoin'):
+        try:
+            crypto_ctx = format_crypto_context(get_crypto_metrics(snapshot.symbol))
+        except Exception as exc:
+            print(f"[NewsAnalysis] Crypto enrichment skipped: {exc}")
+
     # Numbered digest for the prompt — impact score guides the AI's ranking.
     news_block = '\n'.join(
         f"[{idx}] {item['title']}"
@@ -353,6 +370,8 @@ def analyze_news(
         f"คำถามหลักที่ต้องตอบให้ชัด: {spec['core_question']}\n"
         f"ราคาปัจจุบัน {risk_plan.get('entry_display') or f'{snapshot.price:,.2f}'}\n"
         + (f"ข้อมูลงบ/มูลค่า/ปฏิทินจริง: {fund_ctx}\n" if fund_ctx else "ข้อมูลงบ: ไม่มีข้อมูลงบการเงินสำหรับสินทรัพย์นี้ (ให้วิเคราะห์ปัจจัยมหภาคแทน)\n")
+        + (f"ข้อมูลมหภาคจริง (FRED): {macro_ctx}\n" if macro_ctx else '')
+        + (f"ข้อมูลคริปโตจริง (CoinGecko/DefiLlama): {crypto_ctx}\n" if crypto_ctx else '')
         + f"ปัจจัยหลักที่ต้องใช้ประเมิน:\n{pillars_block}\n\n"
         + f"ข่าวที่คัดกรองแล้วทั้งหมด {news_count} ข่าว (เรียงตามน้ำหนักคร่าวๆ ให้ตรวจสอบซ้ำ):\n"
         + f"{news_block}\n\n"

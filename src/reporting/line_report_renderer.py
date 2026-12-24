@@ -92,7 +92,9 @@ class LineReportRenderer:
 
     OUTLOOK_CONFIG = {
         'Positive': {'color': '#16803C', 'bg': '#E8F5E9', 'text': 'Positive (เชิงบวก)'},
+        'Mixed': {'color': '#8A6100', 'bg': '#FFF8E1', 'text': 'Mixed (ผสมผสาน)'},
         'Neutral': {'color': '#8A6100', 'bg': '#FFF8E1', 'text': 'Neutral (เป็นกลาง)'},
+        'Negative': {'color': '#B42318', 'bg': '#FFEBEE', 'text': 'Negative (เชิงลบ)'},
         'Cautious': {'color': '#B42318', 'bg': '#FFEBEE', 'text': 'Cautious (ระมัดระวัง)'},
     }
 
@@ -609,6 +611,16 @@ class LineReportRenderer:
                 "wrap": True,
                 "margin": "xs",
             })
+            warning_text = str(brief.get('risk_warning') or risk_plan.get('note') or '').strip()
+            if warning_text:
+                risk_rows.append({
+                    "type": "text",
+                    "text": warning_text[:130],
+                    "size": "xxs",
+                    "color": "#64748B",
+                    "wrap": True,
+                    "margin": "xs",
+                })
 
         # Prepare clipboard text (<= 950 characters for LINE clipboardText limit)
         clip_lines = [
