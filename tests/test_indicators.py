@@ -87,6 +87,19 @@ class IndicatorTests(unittest.TestCase):
         # Missing technicals
         self.assertEqual(infer_trend(100.0, {}), 'Neutral')
 
+    def test_poc60_and_vwap20_detect_high_volume_cost_zone(self):
+        # 20 bars from 100..119, with massive volume concentrated at 105.0
+        prices = [100.0 + i for i in range(20)]
+        volumes = [100.0] * 20
+        volumes[5] = 50_000.0  # price = 105.0
+
+        ind = calculate_indicators(prices, volumes)
+        self.assertNotEqual(ind['poc60'], 'N/A')
+        self.assertNotEqual(ind['vwap20'], 'N/A')
+        # POC and VWAP should both anchor tightly around 105.0 where volume is concentrated
+        self.assertAlmostEqual(float(ind['poc60']), 105.0, delta=1.5)
+        self.assertAlmostEqual(float(ind['vwap20']), 105.2, delta=0.5)
+
 
 if __name__ == '__main__':
     unittest.main()

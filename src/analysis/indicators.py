@@ -30,6 +30,8 @@ def _empty_indicators() -> Dict[str, Any]:
         'consolidation': 'N/A',
         'obv_trend': 'N/A',
         'volume_ratio': 'N/A',
+        'vwap20': 'N/A',
+        'poc60': 'N/A',
     }
 
 
@@ -220,6 +222,38 @@ def calculate_indicators(
             latest_vol = float(vol_series.iloc[-1])
             if avg_vol > 0 and latest_vol > 0:
                 out['volume_ratio'] = f"{latest_vol / avg_vol:.2f}x"
+
+        # --- Rolling 20-day VWAP (institutional average cost proxy) ---
+        clean_volumes = vol_series.fillna(0.0).clip(lower=0.0)
+        vwap_window = min(20, len(series))
+        price_tail = series.tail(vwap_window)
+        volume_tail = clean_volumes.tail(vwap_window)
+        total_volume = float(volume_tail.sum())
+        if vwap_window >= 5 and total_volume > 0:
+            vwap_val = float((price_tail * volume_tail).sum() / total_volume)
+            out['vwap20'] = _fmt_price(vwap_val, dec)
+
+        # --- 60-day Point of Control (POC: highest-volume price zone) ---
+        poc_window = min(60, len(series))
+        poc_prices = series.tail(poc_window).tolist()
+        poc_volumes = clean_volumes.tail(poc_window).tolist()
+        if poc_window >= 10 and sum(poc_volumes) > 0:
+            p_min, p_max = min(poc_prices), max(poc_prices)
+            if p_max > p_min:
+                num_bins = 12
+                step = (p_max - p_min) / num_bins
+                bin_vols = [0.0] * num_bins
+                for price_val, vol_val in zip(poc_prices, poc_volumes):
+                    if vol_val <= 0:
+                        continue
+                    idx = min(num_bins - 1, int((price_val - p_min) / step))
+                    bin_vols[idx] += vol_val
+                best_idx = max(range(num_bins), key=lambda i: bin_vols[i])
+                if bin_vols[best_idx] > 0:
+                    poc_mid = p_min + (best_idx + 0.5) * step
+                    out['poc60'] = _fmt_price(poc_mid, dec)
+            else:
+                out['poc60'] = _fmt_price(p_min, dec)
 
     return out
 

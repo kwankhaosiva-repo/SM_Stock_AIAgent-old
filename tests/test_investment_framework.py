@@ -80,10 +80,13 @@ class InvestmentFrameworkTests(unittest.TestCase):
         serialized = json.dumps(bubble, ensure_ascii=False)
 
         self.assertIn('หุ้น · ลงทุนระยะยาว', serialized)
-        self.assertIn('ตัดขาดทุน 190.00', serialized)
-        self.assertIn('เป้า 220.00', serialized)
+        self.assertIn('ราคาล่าสุด', serialized)
+        self.assertIn('จุดตัดขาดทุน', serialized)
+        self.assertIn('190.00', serialized)
+        self.assertIn('220.00', serialized)
         self.assertIn('R:R 1:2.00', serialized)
         self.assertIn('สูงสุด 150 หน่วย', serialized)
+        self.assertNotIn('• Negative —', serialized)
         # Anti-slop UI check: no decorative button emojis
         for emoji in ('📊', '📰', '📋'):
             self.assertNotIn(emoji, serialized)

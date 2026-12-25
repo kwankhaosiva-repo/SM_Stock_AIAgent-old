@@ -490,8 +490,13 @@ class LineReportRenderer:
         if len(summary_text) > 260:
             summary_text = summary_text[:259].rstrip() + '…'
 
-        # Flash headlines
-        flash = [str(f) for f in (brief.get('news_flash') or brief.get('news') or [])][:2]
+        # Flash headlines (strip raw [n] citation markers, then filter out empty strings)
+        flash = [
+            cleaned
+            for f in (brief.get('news_flash') or brief.get('news') or [])
+            for cleaned in (re.sub(r'\s{2,}', ' ', _CITATION_RE.sub(' ', str(f))).strip(),)
+            if cleaned
+        ][:2]
         news_count = brief.get('news_count') or len(brief.get('news') or [])
         raw_count = brief.get('raw_count')
         news_header = 'ข่าวเด่น'
@@ -504,43 +509,38 @@ class LineReportRenderer:
             {
                 "type": "box",
                 "layout": "horizontal",
-                "spacing": "xs",
+                "spacing": "sm",
                 "contents": [
-                    {"type": "text", "text": "•", "size": "xs", "color": cfg['color'], "flex": 0},
-                    {"type": "text", "text": f[:90], "size": "xs", "color": "#333333", "wrap": True, "flex": 1},
+                    {"type": "text", "text": "●", "size": "sm", "color": cfg['color'], "flex": 0},
+                    {"type": "text", "text": f[:110], "size": "xs", "color": "#1E293B", "wrap": True, "flex": 1},
                 ],
             }
             for f in flash
         ]
         if not flash_rows:
-            flash_rows = [{"type": "text", "text": "ไม่มีข่าวสารล่าสุดในระบบ", "size": "xs", "color": "#9CA3AF"}]
+            flash_rows = [{"type": "text", "text": "ไม่มีข่าวสารล่าสุดในระบบ", "size": "xs", "color": "#94A3B8"}]
 
-        # Categorized reasons: news / financials / stats
+        # Categorized reasons: single clean category dot + label (no double bullets or misleading keyword tags)
         cats = brief.get('reasons') or brief.get('reason_categories') or {}
         cat_defs = [
-            ('news', '[จากข่าว]', cats.get('news') or [], '#16803C'),
-            ('financials', '[จากงบ]', cats.get('financials') or [], '#1D4ED8'),
-            ('stats', '[จากสถิติ]', cats.get('stats') or [], '#B45309'),
+            ('news', '[ข่าว]', cats.get('news') or [], '#15803D'),
+            ('financials', '[งบ]', cats.get('financials') or [], '#1D4ED8'),
+            ('stats', '[สถิติ]', cats.get('stats') or [], '#B45309'),
         ]
         reason_rows = []
-        for bucket, tag_label, items, color in cat_defs:
-            tag = _BUCKET_TAGS.get(bucket, tag_label)
+        for _bucket, tag_label, items, color in cat_defs:
             cleaned_items = [
-                t for t in (_clean_reason(i) for i in (items or []))
+                t for t in (_clean_reason(i, max_len=180) for i in (items or []))
                 if t and not _PLACEHOLDER_RE.search(t)
             ][:2]
             for item in cleaned_items:
-                tone = _reason_tone(item)
-                prefix = f"{tag} "
-                if tone:
-                    prefix += f"{tone['emoji']} {tone['label']} — "
                 reason_rows.append({
                     "type": "box",
                     "layout": "horizontal",
-                    "spacing": "xs",
+                    "spacing": "sm",
                     "contents": [
-                        {"type": "text", "text": "•", "size": "xs", "color": color, "flex": 0},
-                        {"type": "text", "text": f"{prefix}{item}", "size": "xs", "color": "#333333", "wrap": True, "flex": 1},
+                        {"type": "text", "text": "●", "size": "sm", "color": color, "flex": 0},
+                        {"type": "text", "text": f"{tag_label} {item}", "size": "xs", "color": "#1E293B", "wrap": True, "flex": 1},
                     ],
                 })
 
@@ -555,31 +555,28 @@ class LineReportRenderer:
         advice_clean_list: List[str] = []
         advice_rows = []
         for idx, a in enumerate(advice_list[:4], 1):
-            advice_text = _clean_reason(a, max_len=140)
+            advice_text = _clean_reason(a, max_len=220)
             if not advice_text:
                 continue
             advice_clean_list.append(advice_text)
-            tone = _reason_tone(advice_text)
-            number_color = tone['color'] if tone else '#6B7280'
-            prefix = f"{tone['emoji']} {tone['label']} — " if tone else ''
             advice_rows.append({
                 "type": "box",
                 "layout": "horizontal",
-                "spacing": "xs",
+                "spacing": "sm",
                 "contents": [
-                    {"type": "text", "text": f"{idx}.", "size": "xs", "color": number_color, "flex": 0, "weight": "bold"},
-                    {"type": "text", "text": f"{prefix}{advice_text}", "size": "xs", "color": "#333333", "wrap": True, "flex": 1},
+                    {"type": "text", "text": f"{idx}.", "size": "xs", "color": "#0F172A", "flex": 0, "weight": "bold"},
+                    {"type": "text", "text": advice_text, "size": "xs", "color": "#1E293B", "wrap": True, "flex": 1},
                 ],
             })
         if not advice_rows:
-            advice_rows = [{"type": "text", "text": "ติดตามข่าวสารก่อนตัดสินใจ", "size": "xs", "color": "#4B5563"}]
+            advice_rows = [{"type": "text", "text": "ติดตามข่าวสารก่อนตัดสินใจ", "size": "xs", "color": "#475569"}]
 
         # Header context: asset class + horizon (e.g. "หุ้น · ลงทุนระยะยาว")
         asset_label = str(brief.get('asset_label') or 'หุ้น')
         horizon_label = str(brief.get('horizon_label') or 'ภาพรวมรายวัน')
         header_sub = f"{asset_label} · {horizon_label}"
 
-        # Deterministic risk plan block (Entry / Stop-Loss / Target / R:R / Sizing)
+        # Deterministic risk plan block (reference simulation from latest price — NOT a buy-now signal)
         risk_plan = brief.get('risk_plan') or {}
         risk_rows: List[Dict[str, Any]] = []
         if risk_plan.get('available'):
@@ -587,12 +584,44 @@ class LineReportRenderer:
             sl_disp = risk_plan.get('stop_loss_display') or f"{risk_plan['stop_loss']:,.2f}"
             tp_disp = risk_plan.get('take_profit_display') or f"{risk_plan['take_profit']:,.2f}"
             risk_rows.append({
+                "type": "text",
+                "text": "แผนความเสี่ยงจำลอง (อ้างอิงราคาล่าสุด)",
+                "size": "xs",
+                "weight": "bold",
+                "color": "#0F172A",
+            })
+            risk_rows.append({
                 "type": "box",
                 "layout": "horizontal",
+                "margin": "sm",
                 "contents": [
-                    {"type": "text", "text": f"เข้า {e_disp}", "size": "xxs", "color": "#0F172A", "weight": "bold", "flex": 1},
-                    {"type": "text", "text": f"ตัดขาดทุน {sl_disp}", "size": "xxs", "color": "#B91C1C", "align": "center", "flex": 1},
-                    {"type": "text", "text": f"เป้า {tp_disp}", "size": "xxs", "color": "#15803D", "align": "end", "flex": 1},
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "flex": 1,
+                        "contents": [
+                            {"type": "text", "text": "ราคาล่าสุด", "size": "xxs", "color": "#64748B"},
+                            {"type": "text", "text": e_disp, "size": "sm", "weight": "bold", "color": "#0F172A"},
+                        ],
+                    },
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "flex": 1,
+                        "contents": [
+                            {"type": "text", "text": "จุดตัดขาดทุน", "size": "xxs", "color": "#64748B", "align": "center"},
+                            {"type": "text", "text": sl_disp, "size": "sm", "weight": "bold", "color": "#B91C1C", "align": "center"},
+                        ],
+                    },
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "flex": 1,
+                        "contents": [
+                            {"type": "text", "text": "เป้าอ้างอิง", "size": "xxs", "color": "#64748B", "align": "end"},
+                            {"type": "text", "text": tp_disp, "size": "sm", "weight": "bold", "color": "#15803D", "align": "end"},
+                        ],
+                    },
                 ],
             })
             rr_line = f"R:R 1:{risk_plan['rr_ratio']:.2f} · เสี่ยง {risk_plan['risk_pct']:.1f}%/ไม้"
@@ -609,7 +638,7 @@ class LineReportRenderer:
                 "size": "xxs",
                 "color": "#475569",
                 "wrap": True,
-                "margin": "xs",
+                "margin": "sm",
             })
             warning_text = str(brief.get('risk_warning') or risk_plan.get('note') or '').strip()
             if warning_text:
@@ -638,7 +667,7 @@ class LineReportRenderer:
             sl_disp = risk_plan.get('stop_loss_display') or f"{risk_plan['stop_loss']:,.2f}"
             tp_disp = risk_plan.get('take_profit_display') or f"{risk_plan['take_profit']:,.2f}"
             clip_lines.append(
-                f"\nแผนความเสี่ยง: เข้า {e_disp} / ตัดขาดทุน {sl_disp} / เป้า {tp_disp} (R:R 1:{risk_plan['rr_ratio']:.2f})"
+                f"\nแผนความเสี่ยงอ้างอิง: ราคาล่าสุด {e_disp} / ตัดขาดทุน {sl_disp} / เป้า {tp_disp} (R:R 1:{risk_plan['rr_ratio']:.2f})"
             )
         clipboard_text = "\n".join(clip_lines)[:950]
 
@@ -652,7 +681,7 @@ class LineReportRenderer:
                         "type": "box",
                         "layout": "vertical",
                         "contents": [
-                            {"type": "text", "text": header_sub, "size": "xxs", "color": "#64748B"},
+                            {"type": "text", "text": header_sub, "size": "xs", "color": "#64748B"},
                             {"type": "text", "text": sym, "weight": "bold", "size": "xl", "color": "#0F172A"},
                         ],
                         "flex": 1,
@@ -664,7 +693,7 @@ class LineReportRenderer:
                             {
                                 "type": "text",
                                 "text": impact_cfg['label'],
-                                "size": "xxs",
+                                "size": "xs",
                                 "weight": "bold",
                                 "color": cfg['color'],
                                 "align": "center",
@@ -682,13 +711,13 @@ class LineReportRenderer:
                 "type": "text",
                 "text": summary_text,
                 "size": "xs",
-                "color": "#1F2937",
+                "color": "#1E293B",
                 "wrap": True,
                 "margin": "md",
             },
             {"type": "separator", "margin": "md"},
             # Top news flash
-            {"type": "text", "text": news_header, "size": "xs", "weight": "bold", "color": "#374151", "margin": "md", "wrap": True},
+            {"type": "text", "text": news_header, "size": "sm", "weight": "bold", "color": "#0F172A", "margin": "md", "wrap": True},
             {
                 "type": "box",
                 "layout": "vertical",
@@ -696,18 +725,18 @@ class LineReportRenderer:
                 "spacing": "xs",
                 "contents": flash_rows,
             },
-            # Advice — tagged by source bucket (news/financials/stats)
+            # Advice — clean numbered steps without misleading keyword badges
             {"type": "separator", "margin": "md"},
-            {"type": "text", "text": "คำแนะนำ:", "size": "xs", "weight": "bold", "color": "#374151", "margin": "md"},
+            {"type": "text", "text": "แนวทางปฏิบัติ:", "size": "sm", "weight": "bold", "color": "#0F172A", "margin": "md"},
             {
                 "type": "box",
                 "layout": "vertical",
                 "margin": "sm",
                 "spacing": "xs",
                 "contents": (advice_rows if not reason_rows else advice_rows + [
-                    {"type": "separator", "margin": "sm"},
-                    {"type": "text", "text": "เหตุผลแยกตามแหล่งข้อมูล:", "size": "xxs", "weight": "bold", "color": "#374151"},
-                    {"type": "box", "layout": "vertical", "margin": "xs", "spacing": "xs", "contents": reason_rows},
+                    {"type": "separator", "margin": "md"},
+                    {"type": "text", "text": "เหตุผลแยกตามแหล่งข้อมูล:", "size": "sm", "weight": "bold", "color": "#0F172A", "margin": "sm"},
+                    {"type": "box", "layout": "vertical", "margin": "sm", "spacing": "sm", "contents": reason_rows},
                 ]),
             },
             # Risk management block (deterministic)
